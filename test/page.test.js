@@ -1180,3 +1180,34 @@ test("after a grab: safe seconds, no snowballing rewrites, hints follow you, a s
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });
+
+// The last shot is the real doll's house photographed on its desk (CH 11-29 picked it over the drawn desk, laptop and
+// black blob): nobody kept, every light in the house is out; the shadow kept, the burnt twin glows in the top-right room.
+test("the last shot is the photographed house: lights out for nobody, the burnt twin for the shadow", { skip }, async () => {
+  const server = await serve(), browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
+    const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await page.goto(`http://127.0.0.1:${server.address().port}/?seed=4242`);
+    await page.waitForFunction(() => window.__dh);
+    // mean colour of a box, and its most ember-like pixel (red well above green)
+    const look = (x, y, w, h) => page.evaluate(([x, y, w, h]) => {
+      window.__dh.render(); const d = document.getElementById("game").getContext("2d").getImageData(x * 2, y * 2, w * 2, h * 2).data;
+      let lum = 0, ember = 0; for (let i = 0; i < d.length; i += 4) { lum += (d[i] + d[i + 1] + d[i + 2]) / 3; ember = Math.max(ember, d[i] - d[i + 1]); }
+      return { lum: lum / (d.length / 4), ember };
+    }, [x, y, w, h]);
+    const shot = {};
+    for (const e of ["free", "keep"]) {
+      await page.evaluate((e) => { window.__dh.newGame(5, 1); const st = window.__dh.st(); st.pages = 3; st.scene = "end"; st.endT = 5; window.__dh.choose(e); st.endT2 = 30; }, e);
+      await page.waitForTimeout(900); // (the photo loads once the word is chosen)
+      shot[e] = { house: await look(470, 120, 300, 300), twin: await look(645, 110, 35, 60) };
+    }
+    assert.ok(shot.keep.house.lum > 14, `the keep shot is the lit photographed house, not a dark drawn room (${Math.round(shot.keep.house.lum)})`);
+    assert.ok(shot.free.house.lum > 4, `the free shot still shows the house (${Math.round(shot.free.house.lum)})`);
+    assert.ok(shot.free.house.lum < shot.keep.house.lum * 0.75, `nobody home: the house's lights are out (${Math.round(shot.free.house.lum)} vs ${Math.round(shot.keep.house.lum)})`);
+    assert.ok(shot.keep.twin.ember > 70, `the burnt twin's cracks glow in the top-right room (${shot.keep.twin.ember})`);
+    assert.ok(shot.free.twin.ember < 45, `nobody stands there when nobody is kept (${shot.free.twin.ember})`);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+});
