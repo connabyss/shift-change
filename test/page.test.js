@@ -810,7 +810,7 @@ test("pause holds everything still and restart puts the floor back as it began; 
     await page.evaluate(() => { const D = window.__dh; D.newGame(99, 2); D.begin(); const st = D.st(); st.floorT = 9; st.gag = true; D.hush(); });
     await page.waitForTimeout(200);
     const huds = await page.evaluate(() => window.__dh.hudRects().map((r) => r.id));
-    assert.deepEqual(huds, ["pause", "restart", "hint", "mute"]);
+    assert.deepEqual(huds, ["pause", "restart", "hint", "mute", "full"]); // (full screen: headless Chromium allows it)
     // Esc pauses: the clock, the shadow and the house hold still
     await page.keyboard.press("Escape");
     const a = await page.evaluate(() => { const st = window.__dh.st(); return { t: st.t, sh: st.shadow.id, fx: st.shadow.fx, p: window.__dh.paused() }; });
@@ -1208,6 +1208,42 @@ test("the last shot is the photographed house: lights out for nobody, the burnt 
     assert.ok(shot.free.house.lum < shot.keep.house.lum * 0.75, `nobody home: the house's lights are out (${Math.round(shot.free.house.lum)} vs ${Math.round(shot.keep.house.lum)})`);
     assert.ok(shot.keep.twin.ember > 70, `the burnt twin's cracks glow in the top-right room (${shot.keep.twin.ember})`);
     assert.ok(shot.free.twin.ember < 45, `nobody stands there when nobody is kept (${shot.free.twin.ember})`);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+});
+
+// Full screen from inside the game. On itch the game runs in a 960x600 box; itch's own button made the box's frame
+// full screen but left the game at 960x600 in the top-left corner (CH 11-29). The game's own button makes the game
+// page itself full screen, so the browser stretches it and the house scales to fill the screen.
+test("the game's full screen button fills the whole screen, even inside a small embed", { skip }, async () => {
+  const server = await serve(), browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    const url = `http://127.0.0.1:${server.address().port}/?seed=4242`;
+    await page.goto(`http://127.0.0.1:${server.address().port}/README.md`); // (same origin, then a host page around the game, like itch's)
+    await page.setContent(`<body style="margin:0;background:#000"><div style="width:960px;height:600px"><iframe src="${url}" style="width:100%;height:100%;border:0" allow="fullscreen"></iframe></div></body>`);
+    await page.waitForTimeout(400);
+    const game = page.frames().find((f) => f.url().startsWith(url));
+    await game.waitForFunction(() => window.__dh);
+    await page.waitForTimeout(1800); // (the title's words fade in)
+    const r = await game.evaluate(() => window.__dh.fullRect());
+    assert.ok(r, "the title shows a full screen button");
+    // canvas pixels -> screen pixels inside the 960x600 embed (the canvas fills it)
+    await page.mouse.click((r.x + r.w / 2), (r.y + r.h / 2));
+    await page.waitForTimeout(800);
+    const s = await game.evaluate(() => { const c = document.getElementById("game").getBoundingClientRect(); return { full: !!document.fullscreenElement, scene: window.__dh.st().scene, w: c.width, h: c.height, vw: innerWidth, vh: innerHeight }; });
+    assert.equal(s.full, true, "the game page went full screen");
+    assert.equal(s.scene, "title", "pressing full screen didn't start the game");
+    assert.ok(s.vw >= 1900 && s.vh >= 1060, `the game fills the screen, not its 960x600 box (${s.vw}x${s.vh})`);
+    assert.ok(Math.abs(s.h - s.vh) < 2 || Math.abs(s.w - s.vw) < 2, `the house scales up to the screen (${Math.round(s.w)}x${Math.round(s.h)})`);
+    // the next click starts the game, and F leaves full screen
+    await page.mouse.click(960, 540); await page.waitForTimeout(200);
+    assert.equal(await game.evaluate(() => window.__dh.st().scene), "play");
+    assert.ok((await game.evaluate(() => window.__dh.hudRects().map((h) => h.id))).includes("full"), "full screen is also on the bottom bar");
+    await page.keyboard.press("f"); await page.waitForTimeout(500);
+    assert.equal(await game.evaluate(() => !!document.fullscreenElement), false, "F leaves full screen");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); server.close(); }
 });

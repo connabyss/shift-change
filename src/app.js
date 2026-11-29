@@ -1617,7 +1617,17 @@ function drawScenes() {
     centerText(tapWords("Click a room to walk there. Tick a box on the sheet to change the house."), VH - 74, `italic 17px ${SERIF}`, "rgba(239,227,200,0.82)");
     ctx.globalAlpha = k * (0.55 + 0.45 * Math.sin(st.t * 2.4));
     centerText(tapWords("click anywhere to begin"), VH - 42, `italic 22px ${SERIF}`, "#efe3c8");
-    ctx.globalAlpha = k * 0.5; if (!touchy) centerText("P pause  ·  R restart floor  ·  M sound", VH - 16, `13px ${SERIF}`, "#efe3c8");
+    ctx.globalAlpha = k * 0.5; if (!touchy) centerText(`P pause  ·  R restart floor  ·  M sound${canFull() ? "  ·  F full screen" : ""}`, VH - 16, `13px ${SERIF}`, "#efe3c8");
+    // top right: full screen (corner marks, like a camera's frame), on its own so it never starts the game
+    fullRect = null;
+    if (canFull()) {
+      const hot = st.hover && st.hover.type === "full", label = isFull() ? "exit full screen" : "full screen";
+      ctx.globalAlpha = k * (hot ? 1 : 0.7); ctx.shadowBlur = 0; ctx.font = `italic 16px ${SERIF}`; const w = ctx.measureText(label).width;
+      const x1 = VW - 30 - w - 26, y1 = 14; fullRect = { x: x1 - 8, y: y1 - 6, w: w + 26 + 22, h: 32 };
+      ctx.strokeStyle = "#efe3c8"; ctx.lineWidth = 1.6; ctx.beginPath();
+      for (const [cx, cy, dx, dy] of [[x1, y1, 1, 1], [x1 + 18, y1, -1, 1], [x1, y1 + 18, 1, -1], [x1 + 18, y1 + 18, -1, -1]]) { ctx.moveTo(cx, cy + dy * 6); ctx.lineTo(cx, cy); ctx.lineTo(cx + dx * 6, cy); }
+      ctx.stroke(); ctx.fillStyle = "#efe3c8"; ctx.fillText(label, x1 + 26, y1 + 15);
+    }
     ctx.restore();
   } else if (st.scene === "caught") {
     const k = st.caughtT;
@@ -1905,7 +1915,21 @@ const HUD = () => [
   { id: "restart", label: "Restart floor", key: "R" },
   { id: "hint", label: "Hint", key: "H" },
   { id: "mute", label: sfx.isMuted() ? "Sound off" : "Sound on", key: "M" },
+  ...(canFull() ? [{ id: "full", label: isFull() ? "Exit full screen" : "Full screen", key: "F" }] : []),
 ];
+// Full screen from inside the game: the page itself goes full screen, so the browser stretches it to the whole screen
+// and the house scales to fit. (itch's own button only enlarged the box around the game: CH 11-29 saw the game stuck
+// at 960x600 in the top-left corner of a black screen, and clicks that seemed not to land.)
+const canFull = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function toggleFull() {
+  try {
+    if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const el = document.documentElement, p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    if (p && p.catch) p.catch(() => {});
+  } catch { /* not allowed here: nothing happens */ }
+}
+let fullRect = null; // the title's corner button
 function hudButton(b, x, y, hot) { // printed labels under the house, in the sheet's type: no buttons, no boxes
   pfont(`600 12px ${ROK}`, 1); const lab = b.label.toUpperCase(), tw = ctx.measureText(lab).width;
   pfont(`400 11px ${ROK}`, 0.5); const kw = ctx.measureText(b.key).width, w = tw + kw + 14, h = 24;
@@ -1926,6 +1950,7 @@ function hudPress(id) {
   else if (id === "restart") restartFloor();
   else if (id === "hint" && !paused) doHint();
   else if (id === "mute") sfx.toggleMute();
+  else if (id === "full") toggleFull();
 }
 // paused: a typed card over the house, with its choices circled like the code's words
 let pauseRects = [];
@@ -1978,7 +2003,7 @@ function hitTest(x, y) {
 cv.addEventListener("pointermove", (e) => {
   const [x, y] = toView(e);
   if (paused) { st.hover = pauseAt(x, y) || hudAt(x, y); return; }
-  st.hover = st.scene === "play" ? hitTest(x, y) : st.scene === "caught" ? hudAt(x, y) : st.scene === "end" ? choiceAt(x, y) : null; refreshPreview();
+  st.hover = st.scene === "play" ? hitTest(x, y) : st.scene === "caught" ? hudAt(x, y) : st.scene === "end" ? choiceAt(x, y) : st.scene === "title" && fullRect && inR(fullRect, x, y) ? { type: "full" } : null; refreshPreview();
 });
 const inR = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 function pauseAt(x, y) { const r = pauseRects.find((q) => inR(q, x, y)); return r ? { type: "pause", id: r.id } : null; }
@@ -1991,7 +2016,7 @@ cv.addEventListener("pointerdown", (e) => {
   const [x, y] = toView(e);
   if (paused) { const p = pauseAt(x, y) || hudAt(x, y); if (p) { if (p.id === "resume") setPaused(false); else hudPress(p.id); } return; }
   if (st.scene === "caught") { const b = hudAt(x, y); if (b) hudPress(b.id); return; }
-  if (st.scene === "title") { begin(); return; }
+  if (st.scene === "title") { if (fullRect && inR(fullRect, x, y)) { toggleFull(); return; } begin(); return; }
   if (st.scene === "end") {
     if (!st.ending) { const c = choiceAt(...toView(e)); if (c) choose(c.word === "nobody" ? "free" : "keep"); return; }
     if (st.endT2 > PULL[st.ending] + 2.5) toCredits();
@@ -2026,6 +2051,7 @@ cv.addEventListener("pointerdown", (e) => {
 addEventListener("keydown", (e) => {
   if (e.key === "Enter" && st.scene === "title") { sfx.init(); begin(); }
   if (e.key === "m" || e.key === "M") sfx.toggleMute();
+  if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey) toggleFull();
   if (e.key === "Escape" || e.key === "p" || e.key === "P") setPaused(!paused);
   if (e.key === "r" || e.key === "R") restartFloor();
   if ((e.key === "h" || e.key === "H") && st.scene === "play" && !paused) doHint();
@@ -2162,5 +2188,5 @@ window.__dh = {
   plates: () => plates(), in3d: () => in3d(), info3d: () => dh.info(), roomAt3d: (id) => dh.roomAt(id), draw3d: () => draw3d(), scene3d: () => dh.forExport(), // (stills: the 3D picture alone, no page or buttons on top)
   tapTyped: (on) => { const t = typedTap || []; typedTap = on ? [] : null; return t; }, keepSheet: () => keepSheet(), toCredits: () => toCredits(), pageInk: (dt) => pageInk(dt),
   whyNoWay: (a, b) => whyNoWay(a, b), hintHolds: () => hintHolds(), houseTick: (dt) => houseUpdate(dt),
-  paused: () => paused, restart: () => restartFloor(), hudRects: () => hudRects, pauseRects: () => pauseRects, roomGeo: (x, y) => roomGeo(x, y),
+  paused: () => paused, restart: () => restartFloor(), hudRects: () => hudRects, fullRect: () => fullRect, pauseRects: () => pauseRects, roomGeo: (x, y) => roomGeo(x, y),
 };
