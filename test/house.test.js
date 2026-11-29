@@ -144,3 +144,11 @@ test("no room lists the same swap or flip line twice (a fresh player read the do
     }
   }
 });
+
+// CH picked "built by hand, keep the break": before the screen breaks, nothing the player reads talks about writing code.
+test("before the break, the story says built, not wrote", async () => {
+  const { VOICE } = await import("../src/story.js");
+  const before = [...Object.values(COMMITS).map(([, msg]) => msg), ...Object.values(PAGES),
+    ...Object.values(VOICE).map((v) => (typeof v === "string" ? v : v.text))];
+  for (const line of before) assert.doesNotMatch(line, /\b(wrote|written|write|code)\b/i, line);
+});
