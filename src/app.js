@@ -28,7 +28,7 @@ if (PL.on) {
   const want = ["shell", "wood", "lock_shut", "lock_open", ...NAMES.flatMap((n) => [n + "_lit", n + "_dark", n + "_plate_lit", n + "_plate_dark", n + "_ladder_lit", n + "_ladder_dark"])]; let left = want.length;
   for (const k of want) { const im = new Image(); im.onload = () => { if (--left === 0) PL.ready = true; }; im.onerror = () => { PL.on = false; }; im.src = k === "wood" ? "assets/tex/Wood049/Color.jpg" : `assets/plates/${k}.${/plate_|lock_|ladder_/.test(k) ? "png" : "jpg"}`; PL.img[k] = im; }
 }
-const plates = () => PL.on && PL.ready && st.scene !== "title" && st.scene !== "floor";
+const plates = () => PL.on && PL.ready && st.scene !== "title"; // (the floor card too: the live 3D photo under its black cost seconds a floor change)
 cv.width = VW * DPR; cv.height = VH * DPR;
 const MONO = LOOK.mono, SERIF = '"IM Fell English", Georgia, serif', TITLE = LOOK.title;
 let INK = "#d6ccb6", DIM = "rgba(214,204,182,0.45)", YEL = "#ffd36a", RED = "#ff5a4e", GRN = "#f0d9a4";
