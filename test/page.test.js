@@ -1247,3 +1247,23 @@ test("the game's full screen button fills the whole screen, even inside a small 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); server.close(); }
 });
+
+// Smooth on ordinary PCs: a canvas filter (blur) costs the browser a whole-canvas layer each time it's used, so the
+// game must not use one every frame while you play. The padlock's blurred shadow did, and the game ran at ~19 frames a
+// second on CH's PC and slowed his whole browser (11-30). It's blurred once now and reused.
+test("nothing is blurred with a canvas filter every frame while you play", { skip }, async () => {
+  const { page, errors, close } = await open("/?seed=4242");
+  try {
+    await page.evaluate(() => {
+      window.__filters = 0; const P = CanvasRenderingContext2D.prototype, d = Object.getOwnPropertyDescriptor(P, "filter");
+      Object.defineProperty(P, "filter", { get() { return d.get.call(this); }, set(v) { if (v && v !== "none" && this.canvas.id === "game") window.__filters++; d.set.call(this, v); } });
+    });
+    for (const fl of [1, 2, 3]) {
+      await page.evaluate((fl) => { window.__dh.newGame(4242, fl); window.__dh.st().scene = "play"; }, fl);
+      await page.waitForTimeout(400);
+      await page.evaluate(() => { window.__filters = 0; for (let i = 0; i < 30; i++) window.__dh.render(); });
+      assert.equal(await page.evaluate(() => window.__filters), 0, `floor ${fl}: no canvas filter in 30 frames`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
