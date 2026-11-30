@@ -782,7 +782,7 @@ function drawPlate(room, cx, cy, o, gx, gy) {
     ctx.fillRect(px - w * 0.13, py - w * 0.62, w * 0.26, w * 0.34); ctx.restore();
     ctx.fillStyle = "#5a4c3e"; for (const dy of [0.56, 0.36]) { ctx.beginPath(); ctx.arc(px, py - w * dy, 0.9, 0, 7); ctx.fill(); }
     const im = PL.img[op ? "lock_open" : "lock_shut"], sw = Math.sin(st.t * 1.7) * 0.03;
-    ctx.save(); ctx.globalAlpha = 0.55; ctx.filter = "blur(2.5px) brightness(0)"; ctx.drawImage(im, px - w / 2 + 3, py - w / 2 + 4, w, w); ctx.restore();
+    ctx.save(); ctx.globalAlpha = 0.55; const sh = lockShadow(im, w); if (sh) ctx.drawImage(sh, px - w / 2 + 3 - LOCK_PAD, py - w / 2 + 4 - LOCK_PAD, w + LOCK_PAD * 2, w + LOCK_PAD * 2); ctx.restore();
     ctx.save(); ctx.translate(px, py - w * 0.42); ctx.rotate(sw); ctx.drawImage(im, -w / 2, -w / 2 + w * 0.42, w, w); ctx.restore();
   }
   if (st.page.id === room.id && !st.page.got) {
@@ -1722,6 +1722,18 @@ function drawWorld() {
   if (st.scene === "play") { if (st.crayon) drawCrayonDoor(st.crayon.t); if (st.note) drawNote(st.note.t); if (st.floorT < 4) drawYou(st.floorT); if (st.sign) drawSign(st.sign.t); if (st.sticker) drawSticker(st.sticker.t); }
 }
 // the first few seconds of each floor: a marker over you, so you can find yourself
+// The padlock's soft shadow, blurred once and kept. Blurring it with ctx.filter every frame made the browser blur a
+// whole-canvas layer each time: the game fell to ~19 frames a second on CH's PC (11-30) and dragged the browser with it.
+const LOCK_PAD = 6, lockShadows = new Map();
+function lockShadow(im, w) {
+  if (!im || !im.complete || !im.naturalWidth) return null;
+  const key = im.src + "|" + w.toFixed(2); if (lockShadows.has(key)) return lockShadows.get(key);
+  lockShadows.set(key, null); // (made once, at the canvas's own pixel density)
+  const c = document.createElement("canvas"), k = DPR, n = Math.ceil((w + LOCK_PAD * 2) * k); c.width = c.height = n;
+  const x = c.getContext("2d"); x.scale(k, k); x.filter = "blur(2.5px) brightness(0)"; x.drawImage(im, LOCK_PAD, LOCK_PAD, w, w);
+  const out = new Image(); out.onload = () => lockShadows.set(key, out); out.src = c.toDataURL(); // (a plain image: drawing a canvas or bitmap here each frame was still slow)
+  return null;
+}
 function drawYou(t) {
   const [x, y] = walkerPos(st.player), a = Math.min(1, t * 3, (4 - t) / 0.6), bob = Math.sin(t * 6) * 3;
   ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = YEL; ctx.strokeStyle = "rgba(0,0,0,0.7)"; ctx.lineWidth = 3;
