@@ -115,7 +115,7 @@ function choose(which) {
   if (st.ending) return; st.ending = which; st.endT2 = 0;
   try { localStorage.setItem("shift-ending", which); } catch { /* fine */ }
   setTitle(which === "free" ? "nobody home" : FINALE.title);
-  (which === "free" ? sfx.endingFree : sfx.endingKeep)();
+  (which === "free" ? sfx.endingFree : sfx.endingKeep)(); loadEndPhoto(which);
 }
 function endingUpdate(dt) {
   st.endT2 += dt;
@@ -1573,39 +1573,19 @@ function drawEnd() {
     [INK, DIM, YEL, RED, GRN] = keepInk;
   }
 }
-// the room around the doll's house: a wall, a desk lamp, the desk, and who (if anyone) is sitting there
-const DESK = 470, BASE = HY + HH + 44;
-const toDesk = (z) => { const sc = 1 - 0.5 * z, dy = lerp(BASE, DESK, z); return { sc, X: (x) => VW / 2 + (x - VW / 2) * sc, Y: (y) => dy + (y - BASE) * sc }; };
-function drawRealRoom(z) {
-  const T = toDesk(z), dy = T.Y(BASE);
-  const wall = ctx.createLinearGradient(0, 0, 0, dy); wall.addColorStop(0, "#0d0a0c"); wall.addColorStop(1, "#1d1517"); ctx.fillStyle = wall; ctx.fillRect(0, 0, VW, VH);
-  const lamp = ctx.createRadialGradient(120, 90, 10, 120, 90, 520); lamp.addColorStop(0, "rgba(255,200,130,0.28)"); lamp.addColorStop(1, "rgba(255,200,130,0)"); ctx.fillStyle = lamp; ctx.fillRect(0, 0, VW, VH);
-  // who sits at the desk: you, still (the house kept you), or nobody
-  const hx = T.X(HCX), hy = T.Y(HY - 130);
-  if (st.ending === "keep") {
-    ctx.fillStyle = "#050405"; ctx.beginPath(); ctx.ellipse(hx, hy, 78 * T.sc * 1.6, 92 * T.sc * 1.6, 0, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(hx, hy + 210 * T.sc, 260 * T.sc, 130 * T.sc, 0, Math.PI, 0); ctx.fill();
-    ctx.save(); ctx.shadowColor = "#fff0dc"; ctx.shadowBlur = 8; ctx.fillStyle = "rgba(245,238,224,0.9)";
-    ctx.fillRect(hx - 30 * T.sc - 4, hy - 6, 8, 4); ctx.fillRect(hx + 30 * T.sc - 4, hy - 6, 8, 4); ctx.restore();
-  } else {
-    ctx.fillStyle = "#140e0f"; ctx.fillRect(hx - 120 * T.sc, hy - 40 * T.sc, 240 * T.sc, 260 * T.sc); // an empty chair's back
-    ctx.strokeStyle = "#241a1b"; ctx.lineWidth = 3; ctx.strokeRect(hx - 120 * T.sc, hy - 40 * T.sc, 240 * T.sc, 260 * T.sc);
-  }
-  const desk = ctx.createLinearGradient(0, dy, 0, VH); desk.addColorStop(0, "#4a3020"); desk.addColorStop(1, "#22150d");
-  ctx.fillStyle = desk; ctx.fillRect(0, dy, VW, VH - dy); ctx.fillStyle = "rgba(255,210,150,0.18)"; ctx.fillRect(0, dy, VW, 2);
-}
-// the code panel, now a laptop screen
-function drawLaptop(z) {
-  const T = toDesk(z), x1 = T.X(PX - 16), x2 = T.X(PX + PW + 16), y1 = T.Y(-4), y2 = T.Y(VH - 10);
-  ctx.globalAlpha = z; ctx.strokeStyle = "#2b2a30"; ctx.lineWidth = 7 * T.sc + 2; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-  ctx.fillStyle = "#3a3940"; ctx.beginPath(); ctx.moveTo(x1 - 6, y2 + 3); ctx.lineTo(x2 + 6, y2 + 3); ctx.lineTo(x2 + 26, y2 + 16); ctx.lineTo(x1 - 26, y2 + 16); ctx.closePath(); ctx.fill();
-  ctx.globalAlpha = 1;
-}
-function clipFrame() {
-  ctx.beginPath();
-  ctx.moveTo(HX - 22, HY + 1); ctx.lineTo(HCX, HY - 62); ctx.lineTo(HX + HW + 22, HY + 1); ctx.closePath();
-  ctx.rect(HX + HW * 0.72 - 4, HY - 66, 32, 66); ctx.rect(HX - 38, HY - 4, HW + 50, BASE - HY + 4); ctx.rect(PX - 16, -4, PW + 32, VH - 6);
-  ctx.clip();
+// The last shot: the camera pulls back to the real doll's house on its desk, path-traced in the same light as the
+// title photo (tools/render, END=free or keep). Free: every light in the house is out and nobody is in it. Keep: the
+// rooms stay lit and the burnt twin stands where you stood on the title, top right, its cracks and eyes glowing.
+const END_IMG = {};
+function loadEndPhoto(which) { if (END_IMG[which]) return; const o = END_IMG[which] = { im: new Image(), ok: false }; o.im.onload = () => { o.ok = true; }; o.im.src = `assets/title/end_${which}.jpg`; }
+function drawEndPhoto(z) {
+  const o = END_IMG[st.ending]; ctx.save(); ctx.globalAlpha = z;
+  if (o && o.ok) { // a slow pull back: starts close on the house, settles on the whole desk
+    const s = lerp(1.22, 1, z), cx = VW * 0.62, cy = VH * 0.42;
+    ctx.drawImage(o.im, cx - cx * s, cy - cy * s, VW * s, VH * s);
+  } else { ctx.fillStyle = "#050407"; ctx.fillRect(0, 0, VW, VH); }
+  const g = ctx.createLinearGradient(0, 430, 0, VH); g.addColorStop(0, "rgba(4,3,5,0)"); g.addColorStop(1, "rgba(4,3,5,0.82)"); // (so the last lines read on the desk)
+  ctx.fillStyle = g; ctx.fillRect(0, 430, VW, VH - 430); ctx.restore();
 }
 function endStats(k, y, maxW) {
   const c = st.total.caught || 0, h = st.total.house || 0;
@@ -1637,7 +1617,17 @@ function drawScenes() {
     centerText(tapWords("Click a room to walk there. Tick a box on the sheet to change the house."), VH - 74, `italic 17px ${SERIF}`, "rgba(239,227,200,0.82)");
     ctx.globalAlpha = k * (0.55 + 0.45 * Math.sin(st.t * 2.4));
     centerText(tapWords("click anywhere to begin"), VH - 42, `italic 22px ${SERIF}`, "#efe3c8");
-    ctx.globalAlpha = k * 0.5; if (!touchy) centerText("P pause  ·  R restart floor  ·  M sound", VH - 16, `13px ${SERIF}`, "#efe3c8");
+    ctx.globalAlpha = k * 0.5; if (!touchy) centerText(`P pause  ·  R restart floor  ·  M sound${canFull() ? "  ·  F full screen" : ""}`, VH - 16, `13px ${SERIF}`, "#efe3c8");
+    // top right: full screen (corner marks, like a camera's frame), on its own so it never starts the game
+    fullRect = null;
+    if (canFull()) {
+      const hot = st.hover && st.hover.type === "full", label = isFull() ? "exit full screen" : "full screen";
+      ctx.globalAlpha = k * (hot ? 1 : 0.7); ctx.shadowBlur = 0; ctx.font = `italic 16px ${SERIF}`; const w = ctx.measureText(label).width;
+      const x1 = VW - 30 - w - 26, y1 = 14; fullRect = { x: x1 - 8, y: y1 - 6, w: w + 26 + 22, h: 32 };
+      ctx.strokeStyle = "#efe3c8"; ctx.lineWidth = 1.6; ctx.beginPath();
+      for (const [cx, cy, dx, dy] of [[x1, y1, 1, 1], [x1 + 18, y1, -1, 1], [x1, y1 + 18, 1, -1], [x1 + 18, y1 + 18, -1, -1]]) { ctx.moveTo(cx, cy + dy * 6); ctx.lineTo(cx, cy); ctx.lineTo(cx + dx * 6, cy); }
+      ctx.stroke(); ctx.fillStyle = "#efe3c8"; ctx.fillText(label, x1 + 26, y1 + 15);
+    }
     ctx.restore();
   } else if (st.scene === "caught") {
     const k = st.caughtT;
@@ -1660,16 +1650,12 @@ function render() {
   if (st.scene === "credits") { drawCredits(st.credT); drawSticky(); return; }
   if (st.scene === "desk") { deskClock(); desk.drawDesk(ctx, TG, st.desk, st.found.map((f) => PAGES[f]), JOKES); drawSticky(); return; }
   const z = pullK();
-  if (z > 0) {
-    drawRealRoom(z); ctx.save(); const T = toDesk(z);
-    ctx.translate(T.X(0), T.Y(0)); ctx.scale(T.sc, T.sc); clipFrame();
-  }
   // the flip preview: the whole night (house, lamp, you) is drawn as it would be after the flip, then put back
   const peekG = flipPeek(), realG = st.g; if (peekG) st.g = peekG;
   try { drawWorld(); } finally { st.g = realG; }
   slideRows(st.scene === "title" ? shuffleOffsets() : shiftK > 0 ? st.g.map(() => CW * ease(shiftK)) : null);
   if (st.scene === "end") endWorld();
-  if (z > 0) { ctx.restore(); drawLaptop(z); }
+  if (z > 0) drawEndPhoto(z);
   drawVoice(); drawScenes(); drawHud(); drawPause();
   if (st.finale && st.scene === "play") {
     if (st.tear) drawTear(); else tear.drawCracks(ctx, TG, 1, (x, y) => [x, y], 0.3); // the glass stays cracked
@@ -1929,7 +1915,21 @@ const HUD = () => [
   { id: "restart", label: "Restart floor", key: "R" },
   { id: "hint", label: "Hint", key: "H" },
   { id: "mute", label: sfx.isMuted() ? "Sound off" : "Sound on", key: "M" },
+  ...(canFull() ? [{ id: "full", label: isFull() ? "Exit full screen" : "Full screen", key: "F" }] : []),
 ];
+// Full screen from inside the game: the page itself goes full screen, so the browser stretches it to the whole screen
+// and the house scales to fit. (itch's own button only enlarged the box around the game: CH 11-29 saw the game stuck
+// at 960x600 in the top-left corner of a black screen, and clicks that seemed not to land.)
+const canFull = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function toggleFull() {
+  try {
+    if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const el = document.documentElement, p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    if (p && p.catch) p.catch(() => {});
+  } catch { /* not allowed here: nothing happens */ }
+}
+let fullRect = null; // the title's corner button
 function hudButton(b, x, y, hot) { // printed labels under the house, in the sheet's type: no buttons, no boxes
   pfont(`600 12px ${ROK}`, 1); const lab = b.label.toUpperCase(), tw = ctx.measureText(lab).width;
   pfont(`400 11px ${ROK}`, 0.5); const kw = ctx.measureText(b.key).width, w = tw + kw + 14, h = 24;
@@ -1950,6 +1950,7 @@ function hudPress(id) {
   else if (id === "restart") restartFloor();
   else if (id === "hint" && !paused) doHint();
   else if (id === "mute") sfx.toggleMute();
+  else if (id === "full") toggleFull();
 }
 // paused: a typed card over the house, with its choices circled like the code's words
 let pauseRects = [];
@@ -2002,7 +2003,7 @@ function hitTest(x, y) {
 cv.addEventListener("pointermove", (e) => {
   const [x, y] = toView(e);
   if (paused) { st.hover = pauseAt(x, y) || hudAt(x, y); return; }
-  st.hover = st.scene === "play" ? hitTest(x, y) : st.scene === "caught" ? hudAt(x, y) : st.scene === "end" ? choiceAt(x, y) : null; refreshPreview();
+  st.hover = st.scene === "play" ? hitTest(x, y) : st.scene === "caught" ? hudAt(x, y) : st.scene === "end" ? choiceAt(x, y) : st.scene === "title" && fullRect && inR(fullRect, x, y) ? { type: "full" } : null; refreshPreview();
 });
 const inR = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 function pauseAt(x, y) { const r = pauseRects.find((q) => inR(q, x, y)); return r ? { type: "pause", id: r.id } : null; }
@@ -2015,7 +2016,7 @@ cv.addEventListener("pointerdown", (e) => {
   const [x, y] = toView(e);
   if (paused) { const p = pauseAt(x, y) || hudAt(x, y); if (p) { if (p.id === "resume") setPaused(false); else hudPress(p.id); } return; }
   if (st.scene === "caught") { const b = hudAt(x, y); if (b) hudPress(b.id); return; }
-  if (st.scene === "title") { begin(); return; }
+  if (st.scene === "title") { if (fullRect && inR(fullRect, x, y)) { toggleFull(); return; } begin(); return; }
   if (st.scene === "end") {
     if (!st.ending) { const c = choiceAt(...toView(e)); if (c) choose(c.word === "nobody" ? "free" : "keep"); return; }
     if (st.endT2 > PULL[st.ending] + 2.5) toCredits();
@@ -2050,6 +2051,7 @@ cv.addEventListener("pointerdown", (e) => {
 addEventListener("keydown", (e) => {
   if (e.key === "Enter" && st.scene === "title") { sfx.init(); begin(); }
   if (e.key === "m" || e.key === "M") sfx.toggleMute();
+  if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey) toggleFull();
   if (e.key === "Escape" || e.key === "p" || e.key === "P") setPaused(!paused);
   if (e.key === "r" || e.key === "R") restartFloor();
   if ((e.key === "h" || e.key === "H") && st.scene === "play" && !paused) doHint();
@@ -2186,5 +2188,5 @@ window.__dh = {
   plates: () => plates(), in3d: () => in3d(), info3d: () => dh.info(), roomAt3d: (id) => dh.roomAt(id), draw3d: () => draw3d(), scene3d: () => dh.forExport(), // (stills: the 3D picture alone, no page or buttons on top)
   tapTyped: (on) => { const t = typedTap || []; typedTap = on ? [] : null; return t; }, keepSheet: () => keepSheet(), toCredits: () => toCredits(), pageInk: (dt) => pageInk(dt),
   whyNoWay: (a, b) => whyNoWay(a, b), hintHolds: () => hintHolds(), houseTick: (dt) => houseUpdate(dt),
-  paused: () => paused, restart: () => restartFloor(), hudRects: () => hudRects, pauseRects: () => pauseRects, roomGeo: (x, y) => roomGeo(x, y),
+  paused: () => paused, restart: () => restartFloor(), hudRects: () => hudRects, fullRect: () => fullRect, pauseRects: () => pauseRects, roomGeo: (x, y) => roomGeo(x, y),
 };

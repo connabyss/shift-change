@@ -110,6 +110,7 @@ for o in sc.objects:
             tints = [(1, 0.62, 0.32), (1, 0.78, 0.55), (1, 0.9, 0.78), (0.78, 0.86, 1), (1, 0.55, 0.25), (0.95, 0.95, 0.9), (1, 0.7, 0.45), (0.85, 0.9, 1)]
             t = tints[(h >> 8) % 8]; o.data.color = tuple(min(1, a * b) for a, b in zip(o.data.color, t))
         o.data.energy *= float(os.environ['EVEN']) if os.environ.get('EVEN') else [float(x) for x in os.environ.get('MOOD', '0.08,0.3,0.6,1,1.6,2.6,0,0.45').split(',')][h % 8]  # EVEN=k: every room lit the same, for play
+if os.environ.get('HOOK'): exec(open(os.environ['HOOK']).read())  # e.g. HOOK=ending.py END=free|keep (the last shot)
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = S; sc.cycles.use_denoising = DN
 sc.cycles.max_bounces = 6; sc.render.resolution_x = W; sc.render.resolution_y = H; sc.render.resolution_percentage = 100
 sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = 0

@@ -5,13 +5,13 @@
 // One line from the commit log before each floor, typed out as the floor begins.
 export const COMMITS = {
   1: ['commit 1', 'a house that rearranges itself, so nobody is ever lost in it.'],
-  2: ['commit 212', 'it moved a room tonight. i never wrote that line.'],
-  3: ['commit 999', 'it asked who wrote it. i said i did. it asked if it could keep me.'],
+  2: ['commit 212', 'it moved a room tonight. i never built it to do that.'],
+  3: ['commit 999', 'it asked who built it. i said i did. it asked if it could keep me.'],
 };
 
 // One torn page per floor, lying in a room you can reach. Find all three to change the ending.
 export const PAGES = {
-  1: "I wrote every word in this house. Rooms that slide, doors that answer. It was meant to be a kindness.",
+  1: "I built every room in this house by hand. Rooms that slide, doors that answer. It was meant to be a kindness.",
   2: "This morning there were two sets of my footprints in the dust. One set walked into the wall.",
   3: "It doesn't want to hurt me. It wants to keep me. It made a copy to keep, and the copy wants my place.",
 };
@@ -25,7 +25,7 @@ export const VOICE = {
   firstEdit: "Careful. I remember every change.",
   trap: "You shut it in. It only wants to hold you.",
   caught: { text: "There you are.", again: true },
-  unlock: "Leaving? You wrote that lock yourself.",
+  unlock: "Leaving? You built that lock yourself.",
   page: "That's your handwriting.",
   flip: "Yes. Turn me over. See what's underneath.",
   idle: "Take your time. I have all of it.",
