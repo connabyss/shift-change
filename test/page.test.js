@@ -1268,7 +1268,7 @@ test("nothing is blurred with a canvas filter every frame while you play", { ski
   } finally { await close(); }
 });
 
-test("the card between floors doesn't draw the whole 3D house under its black (a multi-second hang each floor)", { skip, timeout: 600000 }, async () => {
+test("the title and the card between floors don't draw the whole 3D house under their pictures (multi-second hangs)", { skip, timeout: 600000 }, async () => {
   const server = await serve(), browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 960, height: 600 } }), errors = [];
@@ -1283,6 +1283,9 @@ test("the card between floors doesn't draw the whole 3D house under its black (a
       window.__gl = 0;
       for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) for (const m of ["drawElements", "drawArrays"]) { const o = C.prototype[m]; C.prototype[m] = function (...a) { window.__gl++; return o.apply(this, a); }; }
     });
+    // the title too: its photo covers the whole screen (the 3D house's first frame under it froze the page ~4 s on load)
+    const title = await page.evaluate(() => { const D = window.__dh; D.newGame(4242, 1); D.st().scene = "title"; window.__gl = 0; for (let i = 0; i < 3; i++) D.render(); return window.__gl; });
+    assert.equal(title, 0, `title: no 3D draws under its photo (got ${title})`);
     for (const fl of [1, 2]) {
       const gl = await page.evaluate((fl) => {
         const D = window.__dh; D.newGame(4242, fl); const st = D.st(); st.scene = "floor"; st.endT = 0.8;

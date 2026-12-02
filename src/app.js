@@ -1652,8 +1652,10 @@ function render() {
   const z = pullK();
   // the flip preview: the whole night (house, lamp, you) is drawn as it would be after the flip, then put back
   const peekG = flipPeek(), realG = st.g; if (peekG) st.g = peekG;
-  try { drawWorld(); } finally { st.g = realG; }
-  slideRows(st.scene === "title" ? shuffleOffsets() : shiftK > 0 ? st.g.map(() => CW * ease(shiftK)) : null);
+  // the title covers the whole screen with its photo: drawing the live 3D house under it cost a 4 s freeze on load
+  // (its first frame builds every room and shader) and a full 3D frame every frame after
+  const covered = st.scene === "title" && TITLE_IMG.ok;
+  if (!covered) { try { drawWorld(); } finally { st.g = realG; } slideRows(st.scene === "title" ? shuffleOffsets() : shiftK > 0 ? st.g.map(() => CW * ease(shiftK)) : null); } else st.g = realG;
   if (st.scene === "end") endWorld();
   if (z > 0) drawEndPhoto(z);
   drawVoice(); drawScenes(); drawHud(); drawPause();
