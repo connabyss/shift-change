@@ -14,7 +14,7 @@ import * as dh from "./dollhouse.js";
 const VW = 960, VH = 600, DPR = 2;
 const CW = 150, CH = 146, HX = 44, HY = 74, HW = W * CW, HH = H * CH;
 const HCX = HX + HW / 2, HCY = HY + HH / 2, PX = 664, PW = 278;
-const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+const cv = document.getElementById("game"), mainCtx = cv.getContext("2d"); let ctx = mainCtx; // (ctx: the soft canvas for the ending screens, see viaSoft)
 // The house is a real 3D doll's house (src/dollhouse.js) once its models load; until then, or with ?flat=1, or where
 // WebGL isn't there, it's drawn flat like before.
 const FLAT = /[?&]flat=1/.test(location.search); const PHOTO = /[?&]photo=1/.test(location.search); // (photo=1: the photo camera all the time, for stills)
@@ -1646,9 +1646,9 @@ function render() {
   // snapshot (again a few times while the house's line types out) instead of every frame. That keeps the WOW
   // moment smooth on slow machines (the critic measured ~83 ms a frame before).
   if (st.tear && st.finale && st.scene === "play" && st.tear.snap && !(st.tear.t < 1.4 && (st.tear.n = (st.tear.n || 0) + 1) % 4 === 0)) { drawTear(false); drawSticky(); return; }
-  if (st.scene === "sheets") { drawSheets(st.sheetT); drawSticky(); return; }
-  if (st.scene === "credits") { drawCredits(st.credT); drawSticky(); return; }
-  if (st.scene === "desk") { deskClock(); desk.drawDesk(ctx, TG, st.desk, st.found.map((f) => PAGES[f]), JOKES); drawSticky(); return; }
+  if (st.scene === "sheets") { viaSoft(() => { drawSheets(st.sheetT); drawSticky(); }); return; }
+  if (st.scene === "credits") { viaSoft(() => { drawCredits(st.credT); drawSticky(); }); return; }
+  if (st.scene === "desk") { deskClock(); drawDeskScene(); drawSticky(); return; }
   const z = pullK();
   // the flip preview: the whole night (house, lamp, you) is drawn as it would be after the flip, then put back
   const peekG = flipPeek(), realG = st.g; if (peekG) st.g = peekG;
@@ -1661,6 +1661,31 @@ function render() {
     if (st.tear) drawTear(); else tear.drawCracks(ctx, TG, 1, (x, y) => [x, y], 0.3); // the glass stays cracked
   }
   drawSticky();
+}
+// The ending screens (the screen break, the pages, the credits, the desktop) are drawn on a plain memory canvas and
+// copied over in one go. They're full of soft drop shadows (shadowBlur): cheap in memory, but on a graphics-card canvas
+// each one is a blur pass, and the desktop froze a player's whole browser ("Page Unresponsive", 12-02).
+const softCv = document.createElement("canvas"); let softCtx = null;
+function viaSoft(draw, show = true) {
+  if (softCv.width !== cv.width || softCv.height !== cv.height) { softCv.width = cv.width; softCv.height = cv.height; }
+  softCtx = softCtx || softCv.getContext("2d", { willReadFrequently: true });
+  ctx = softCtx; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, VW, VH);
+  try { draw(); } finally { ctx = mainCtx; }
+  if (!show) return;
+  mainCtx.setTransform(1, 0, 0, 1, 0, 0); mainCtx.clearRect(0, 0, cv.width, cv.height); mainCtx.drawImage(softCv, 0, 0); mainCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+// The desktop after the ending: its still picture is drawn once on the memory canvas and kept as an image (drawn
+// again only when the clock's minute or the open file changes); only the Bin's spill and the breathing line move.
+const deskPic = { key: null, im: null };
+function drawDeskScene() {
+  const d = st.desk, key = TG.clock.join() + "|" + d.open + "|" + st.found.length + "|" + (TITLE_IMG.ok ? 1 : 0);
+  if (deskPic.key !== key) {
+    deskPic.key = key; viaSoft(() => desk.drawDeskStill(ctx, TG, d, st.found.map((f) => PAGES[f]), JOKES), false);
+    deskPic.im = null; const at = deskPic.at = softCv.toBlob ? new Promise((ok) => softCv.toBlob(ok)) : null; // (toBlob: encoded off the main thread)
+    if (at) at.then((b) => { if (!b || deskPic.key !== key) return; const im = new Image(); im.onload = () => { if (deskPic.key === key) deskPic.im = im; URL.revokeObjectURL(im.src); }; im.src = URL.createObjectURL(b); });
+  }
+  mainCtx.setTransform(1, 0, 0, 1, 0, 0); mainCtx.drawImage(deskPic.im || softCv, 0, 0, cv.width, cv.height); mainCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  desk.drawDeskMoving(ctx, TG, d, JOKES);
 }
 function drawSticky() { if (sticky) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); tear.drawSticky(ctx, TG, sticky.t); } }
 function deskClock() { const now = new Date(); TG.clock = [now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), now.toLocaleDateString()]; }
@@ -1700,9 +1725,9 @@ function stickyKey(e) {
 const tearCv = document.createElement("canvas"), TG = { VW, VH, DPR, HX, HY, CW, CH, HW, HH, W, H, MONO, clock: ["", ""], get wall() { return TITLE_IMG.ok ? TITLE_IMG.im : null; } };
 function drawTear(snap = true) {
   if (tearCv.width !== cv.width) { tearCv.width = cv.width; tearCv.height = cv.height; }
-  if (snap) { const b = tearCv.getContext("2d"); b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, cv.width, cv.height); b.drawImage(cv, 0, 0); st.tear.snap = true; }
+  if (snap) { const b = tearCv.getContext("2d", { willReadFrequently: true }); b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, cv.width, cv.height); b.drawImage(cv, 0, 0); st.tear.snap = true; }
   deskClock();
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, VW, VH); tear.draw(ctx, tearCv, st.tear.t, TG);
+  viaSoft(() => tear.draw(ctx, tearCv, st.tear.t, TG)); // (a memory canvas: see viaSoft)
 }
 function drawWorld() {
   art.night(ctx, VW, VH, { x: HX, y: HY, w: HW, h: HH }, st.t, flash(), st.bolt.x, undone >= 1);

@@ -144,11 +144,12 @@ function outline(ctx, edge) { ctx.beginPath(); edge.forEach(([x, y], j) => j ? c
 
 export const SHIFT_LINE = "desktop.row.shift(east);  // yours too";
 // The desktop is drawn once per frame off screen, then cut into rows that slide and wrap round, like the house's rows.
-let deskCv = null;
+let deskCv = null, deskKey = null;
 function shiftedDesktop(ctx, G, z, t) {
   const { VW, VH, DPR } = G;
   if (!deskCv) { deskCv = document.createElement("canvas"); deskCv.width = VW * DPR; deskCv.height = VH * DPR; }
-  const d = deskCv.getContext("2d"); d.setTransform(DPR, 0, 0, DPR, 0, 0); desktop(d, G);
+  const key = G.clock.join() + (G.wall ? 1 : 0); // (drawn again only when the clock's minute changes: it's full of soft shadows)
+  if (key !== deskKey) { deskKey = key; const d = deskCv.getContext("2d", { willReadFrequently: true }); d.setTransform(DPR, 0, 0, DPR, 0, 0); d.clearRect(0, 0, VW, VH); desktop(d, G); }
   const k = ease(clamp((t - TEAR.shift) / 0.7, 0, 1)), back = t > TEAR.hold ? ease(clamp((t - TEAR.hold) / 0.5, 0, 1)) : 0;
   const bands = [[0, 140, 1], [140, 280, -1], [280, VH - 34, 1], [VH - 34, VH, -1]];
   for (const [y1, y2, dir] of bands) {
