@@ -1293,3 +1293,24 @@ test("the card between floors doesn't draw the whole 3D house under its black (a
     assert.deepEqual(errors, []);
   } finally { await browser.close(); server.close(); }
 });
+
+test("the ending screens draw no soft shadows on the game's own canvas each frame (the desktop froze a browser)", { skip }, async () => {
+  const { page, errors, close } = await open("/?seed=4242");
+  try {
+    await page.evaluate(() => {
+      window.__soft = 0; const P = CanvasRenderingContext2D.prototype, d = Object.getOwnPropertyDescriptor(P, "shadowBlur");
+      Object.defineProperty(P, "shadowBlur", { get() { return d.get.call(this); }, set(v) { if (v > 0 && this.canvas.id === "game") window.__soft++; d.set.call(this, v); } });
+      const D = window.__dh; D.begin(); D.hush();
+      D.newGame(4242, 3, { grabs: 0, total: { moves: 5, par: 5, hints: 0 }, pages: 3, found: [1, 2, 3], said: new Set(), used: new Set(), sheets: [] });
+      for (let i = 0; i < 3; i++) D.keepSheet();
+    });
+    const count = (set) => page.evaluate((set) => { const D = window.__dh, st = D.st(); new Function("D", "st", set)(D, st); D.render(); window.__soft = 0; for (let i = 0; i < 20; i++) { if (st.desk) st.desk.t += 0.05; if (st.tear) st.tear.t += 0.05; if (st.sheetT != null) st.sheetT += 0.05; D.render(); } return window.__soft; }, set);
+    // the screen break, out over the desktop with its "not responding" box
+    assert.equal(await count("const g = st.g; st.unlocked = true; st.player.id = g[g.length - 1][0].id; st.player.way = null; D.tick(0.016, 1); st.tear.t = 4.6;"), 0, "screen break");
+    assert.equal(await count("st.tear = null; st.finale = null; D.toCredits(); st.sheetT = 2;"), 0, "the pages");
+    await count("D.openDesk(); st.desk.bin = 0;"); await page.waitForTimeout(600); // (the desktop's picture and the spilled icons are made once, then kept)
+    assert.equal(await count("st.desk.bin = 0.5;"), 0, "the desktop, with the Bin spilling");
+    assert.equal(await count("st.desk.open = 'notes.txt';"), 0, "the desktop, with notes.txt open");
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
